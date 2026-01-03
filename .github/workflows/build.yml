@@ -1,197 +1,418 @@
-name: Build Controller
-
-permissions:
-  contents: write # Allow writing to repository contents (for pushing tags)
-  actions: write # Allows triggering actions
-
+name: Build a kernel with KernelSU patched and SuSFS
 on:
-  workflow_dispatch:
-    inputs:
-      kernels_to_build:
-        description: "Input need to build kernel name."
-        required: true
-        default: "op8_oos131_a13 k20p_aosp_a15 mix2s_evox_a15 blackshark4_miui_a11 mi10s_aosp_a15 op8_nameless15_a15 s20_oneui5_a13 mipad4p_lineage_a15 redmi8_4_19_aosp_a15 k40gaming_hyper_a13 note10pro_miui_a13"
-      make_release:
-        description: "Do you want to create a release?"
-        required: true
-        type: boolean
-        default: true
-
-  schedule:
-    - cron: '30 7 * * 1'
+    workflow_dispatch:
+        # Various inputs to simplify usage of workflow.
+        inputs:
+            KSU_GIT:
+                description: 'Link to KernelSU git repository (leave it be for KernelSU-Next or if unsure):'
+                required: false
+                default: 'https://github.com/KernelSU-Next/KernelSU-Next.git'
+            KSU_GIT_BRANCH:
+                description: 'Preferred branch of the preferred KernelSU git repository (leave it be for KernelSU-Next, otherwise must define):'
+                required: false
+                default: 'next'
+            INCLUDE_SUSFS:
+                type: boolean
+                description: 'Build with SuSFS (leave it be if unsure)?'
+                required: false
+                default: false
+            KERNEL_GIT:
+                description: 'Link to the git repository of your preferred kernel source:'
+                required: true
+            KERNEL_GIT_BRANCH:
+                description: 'Preferred branch of the kernel source git repository:'
+                required: true
+            KERNEL_ARCH:
+                type: choice
+                description: 'Kernel architecture (seperate from Android architecture):'
+                required: true
+                options:
+                    - 'arm64'
+                    - 'arm'
+            KERNEL_COMPILER:
+                type: choice
+                description: 'Compiler choice:'
+                required: true
+                options:
+                    - 'Clang/LLVM'
+                    - 'GCC/Binutils'
+                    - 'Clang/Binutils'
+                    - 'GCC/LLVM'
+            KERNEL_COMPILER_TOOLCHAIN:
+                description: 'Direct link to custom compiler prebuilt toolchain (leave blank if not required):'
+                required: false
+            KERNEL_COMPILER_PREFIX:
+                description: 'Path prefix for custom prebuilt toolchain (must define if custom toolchain, otherwise leave blank):'
+                required: false
+            KERNEL_CONFIGS:
+                description: 'Space-seperated list of kernel configs by order (!IMPORTANT AND DANGEROUS!):'
+                required: true
 
 jobs:
-  build_kernel_op8_oos131_a13:
-    uses: ./.github/workflows/build_kernel_op8_oos13.1_a13.yml
-    secrets: inherit
-    if: contains(inputs.kernels_to_build, 'op8_oos131_a13') || github.event_name == 'schedule'
-  build_kernel_k20p_aosp_a15:
-    uses: ./.github/workflows/build_kernel_k20p_aosp_a15.yml
-    secrets: inherit
-    if: contains(inputs.kernels_to_build, 'k20p_aosp_a15') || github.event_name == 'schedule'
-  build_kernel_mix2s_evox_a15:
-    uses: ./.github/workflows/build_kernel_mix2s_evox_a15.yml
-    secrets: inherit
-    if: contains(inputs.kernels_to_build, 'mix2s_evox_a15') || github.event_name == 'schedule'
-  build_kernel_blackshark4_miui_a11:
-    uses: ./.github/workflows/build_kernel_blackshark4_miui_a11.yml
-    secrets: inherit
-    if: contains(inputs.kernels_to_build, 'blackshark4_miui_a11') || github.event_name == 'schedule'
-  build_kernel_mi10s_aosp_a15:
-    uses: ./.github/workflows/build_kernel_mi10s_aosp_a15.yml
-    secrets: inherit
-    if: contains(inputs.kernels_to_build, 'mi10s_aosp_a15') || github.event_name == 'schedule'
-  build_kernel_op8_nameless15_a15:
-    uses: ./.github/workflows/build_kernel_op8_nameless15_a15.yml
-    secrets: inherit
-    if: contains(inputs.kernels_to_build, 'op8_nameless15_a15') || github.event_name == 'schedule'
-  build_kernel_s20_oneui5_a13:
-    uses: ./.github/workflows/build_kernel_s20_oneui5.1_a13.yml
-    secrets: inherit
-    if: contains(inputs.kernels_to_build, 's20_oneui5_a13') || github.event_name == 'schedule'
-  build_kernel_mipad4p_lineage_a15:
-    uses: ./.github/workflows/build_kernel_mipad4p_lineage_a15.yml
-    secrets: inherit
-    if: contains(inputs.kernels_to_build, 'mipad4p_lineage_a15') || github.event_name == 'schedule'
-  build_kernel_redmi8_4_19_aosp_a15:
-    uses: ./.github/workflows/build_kernel_older_redmi8_4.19_aosp_a15.yml
-    secrets: inherit
-    if: contains(inputs.kernels_to_build, 'redmi8_4_19_aosp_a15') || github.event_name == 'schedule'
-  build_kernel_k40gaming_hyper_a13:
-    uses: ./.github/workflows/build_kernel_older_k40gaming_hyper_a13.yml
-    secrets: inherit
-    if: contains(inputs.kernels_to_build, 'k40gaming_hyper_a13') || github.event_name == 'schedule'
-  build_kernel_note10pro_miui_a13:
-    uses: ./.github/workflows/build_kernel_older_note10pro_miui_a13.yml
-    secrets: inherit
-    if: contains(inputs.kernels_to_build, 'note10pro_miui_a13') || github.event_name == 'schedule'
+    build:
+        runs-on: ubuntu-latest
+        steps:
+        - name: Checkout Repository
+          uses: actions/checkout@v4
+          with:
+           fetch-depth: 0
 
-  trigger-release:
-    runs-on: ubuntu-latest
-    needs:
-      - build_kernel_op8_oos131_a13
-      - build_kernel_k20p_aosp_a15
-      - build_kernel_mix2s_evox_a15
-      - build_kernel_blackshark4_miui_a11
-      - build_kernel_mi10s_aosp_a15
-      - build_kernel_op8_nameless15_a15
-      - build_kernel_s20_oneui5_a13
-      - build_kernel_mipad4p_lineage_a15
-      - build_kernel_redmi8_4_19_aosp_a15
-      - build_kernel_k40gaming_hyper_a13
-      - build_kernel_note10pro_miui_a13
-    if: ${{ inputs.make_release }}
-    env:
-      REPO_OWNER: JackA1ltman
-      REPO_NAME: NonGKI_Kernel_Build
-      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      RELEASE_NAME: "NonGKI Kernel Pre-built"
-      RELEASE_NOTES: |
-        Below is the codename reference table. Please select the image or archive you need based on this table.
+        - name: 'Validate workflow options'
+          run: |
+            if
+                if git ls-remote ${{ github.event.inputs.KERNEL_GIT }} | grep -w "${{ github.event.inputs.KERNEL_GIT_BRANCH }}" > /dev/null; then
+                    echo "--- Kernel source git link and branch points to a valid git repo! ---"
+                elif git ls-remote ${{ github.event.inputs.KERNEL_GIT }} > /dev/null; then
+                    echo "--- Kernel source git link points to a valid git repo, but the branch specified is invalid, please specify the branch properly! ---"
+                    exit 1
+                else
+                    echo "--- Kernel source git link and branch points to an invalid git repo, please specify them properly! ---"
+                    exit 1
+                fi
+                if git ls-remote ${{ github.event.inputs.KSU_GIT }} | grep -w "${{ github.event.inputs.KSU_GIT_BRANCH }}" > /dev/null; then
+                    echo "--- KernelSU git link and branch points to a valid git repo! ---"
+                elif git ls-remote ${{ github.event.inputs.KSU_GIT }} > /dev/null; then
+                    echo "--- KernelSU git link points to a valid git repo, but the branch specified is invalid, please specify the branch properly! ---"
+                    exit 1
+                else
+                    echo "--- KernelSU git link and branch points to an invalid git repo, please specify them properly! ---"
+                    exit 1
+                fi
 
-        | Device Name | Codename | Kernel | System | Android | Method | KernelSU | SuSFS | Re:Kernel | Syscall |
-        |----------|----------|----------|----------|----------|----------|----------|----------|----------|----------|
-        | OnePlus 8 | instantnoodle | 4.19 | OxygenOS/ColorOS 13.1 | 13 | AnyKernel3 | Magic | ✅ | ❌ | ❌ |
-        | OnePlus 8 | instantnoodle | 4.19 | Nameless 15 | 15 | AnyKernel3 | rsuntk | ✅ | ❌ | ❌ |
-        | Xiaomi Mix2s | polaris | 4.9 | Evolution X 10.X | 15 | AnyKernel3 | SukiSU(U) | ✅ | ✅ | ❌ |
-        | Redmi K20 Pro | raphael | 4.14 | Based-AOSP | 15 | AnyKernel3 | rsuntk | ✅ | ❌ | ✅ |
-        | Black Shark 4 | penrose | 4.19 | MIUI/JoyUI 12 | 11 | AnyKernel3 | rsuntk | ✅ | ❌ | ❌ |
-        | Xiaomi 10S | thyme | 4.19 | Based-AOSP | 15 | AnyKernel3 | rsuntk | ✅ | ❌ | ❌ |
-        | Samsung S20 5G | x1q | 4.19 | OneUI 5.1/6.1 | 13/14 | Boot Image | rsuntk | ❌ | ❌ | ❌ |
-        | Xiaomi Pad 4(Plus) | clover | 4.19 | LineageOS 22.1 | 15 | AnyKernel3 | SukiSU(U) | ✅ | ❌ | ❌ |
-        | Redmi 8 | olive | 4.19 | Based-AOSP | 15 | AnyKernel3 | SukiSU(U) | ✅ | ✅ | ✅ |
-        | Redmi K40 Gaming | ares | 4.14 | HyperOS | 13 | AnyKernel3 | rsuntk | ✅ | ❌ | ❌ |
-        | Redmi Note 10 Pro | chopin | 4.14 | MIUI 13 | 13 | AnyKernel3 | rsuntk | ✅ | ❌ | ❌ |
+                if [ ! -z ${{ github.event.inputs.KERNEL_COMPILER_TOOLCHAIN }} ]; then
+                    if curl -sIL "${{ github.event.inputs.KERNEL_COMPILER_TOOLCHAIN }}" | grep -i "content-disposition: attachment" > /dev/null || curl -sIL "${{ github.event.inputs.KERNEL_COMPILER_TOOLCHAIN }}" | grep -i "content-type: application/octet-stream" > /dev/null; then
+                        echo "--- Custom compiler prebuilt toolchain link is a valid direct download link ---"
+                    else
+                        echo "--- Custom compiler prebuilt toolchain link either isn't a direct download link or is invalid ---"
+                        exit 1
+                    fi
+                fi
+            then
+                echo "--- All link-related workflow options seem to be valid! ---"
+            fi
 
-        - OnePlus 8 (CN) has been tested and can be used on the OnePlus 9R. Theoretically, it should also work on the OnePlus 8T/8Pro.
-        - The Black Shark 4 cannot patch SuSFS due to a kernel defect (missing ANDROID_KABI). To enhance stealth and security, it is the first device to switch from the regular manual hook to [Syscall Hook](https://github.com/backslashxx/KernelSU/issues/5).
-        - Samsung S20 5G supported **Snapdragon** only，Exynos doesn't try flash it.
-        - Xiaomi Mi Mix 2S has been backported to Cgroup V2, but Cgroup Freezer requires additional system steps to be used and the actual execution of the freezing process is abnormal. It is recommended to use Cgroup UID.
-        - The kernel for the Redmi K40 Gaming is compatible with the Poco F3 GT.
-        - The kernel for the Redmi Note 10 Pro is compatible with the Poco X3 GT.
-        - The KernelSU version is for reference only. It is normal for the KernelSU version embedded in SUSFS to be lower.
-        - [Re:Kernel](https://github.com/Sakion-Team/Re-Kernel) is a module used for quickly executing temporary unfreezing of processes during Binder transactions, but it may not necessarily work on all devices.
+        - name: 'Debloat the OS'
+          run: |
+            export DEBIAN_FRONTEND=noninteractive
+            echo "DEBIAN_FRONTEND=noninteractive" >> $GITHUB_ENV
 
-    steps:
-      # Checkout the code
-      - name: Checkout code
-        uses: actions/checkout@v3
+            echo "Storage spaces before debloat/clean-up:"
+            df -h
 
-      # Download Artifacts for A12 (Only if A12 Build is successful or input is true or empty)
-      - name: Download Artifacts
-        uses: actions/download-artifact@v4
-        with:
-          path: ./downloaded-artifacts
+            sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/local/share/powershell /usr/share/swift || true
+            sudo docker image prune --all --force
+            echo "some directories deleted"
 
-      # Get the Latest Tag from GitHub
-      - name: Generate and Create New Tag
-        run: |
-          # Fetch the latest tag from GitHub (this is the latest tag based on the GitHub API)
-          LATEST_TAG=$(gh api repos/$REPO_OWNER/$REPO_NAME/tags --jq '.[0].name')
-          if [ -z "$LATEST_TAG" ]; then
-            LATEST_TAG="v1.4" # if have no any releases.
-          fi
+            # Remove large unwanted packages
+            sudo apt-get purge -y \
+                aria2 ansible azure-cli shellcheck rpm xorriso zsync \
+                esl-erlang firefox gfortran-8 gfortran-9 google-chrome-stable \
+                google-cloud-sdk imagemagick \
+                libmagickcore-dev libmagickwand-dev libmagic-dev ant ant-optional kubectl \
+                mercurial apt-transport-https mono-complete libmysqlclient \
+                unixodbc-dev yarn chrpath libssl-dev libxft-dev \
+                libfreetype6 libfreetype6-dev libfontconfig1 libfontconfig1-dev \
+                snmp pollinate libpq-dev postgresql-client powershell ruby-full \
+                sphinxsearch subversion mongodb-org microsoft-edge-stable || true
 
-          NEW_TAG=$(echo "$LATEST_TAG" | awk -F'-r' '{suffix=$2; if (!suffix) suffix=0; suffix++; printf "%s-r%d", $1, suffix}')
-          # NEW_TAG="v1.6-r1"
+            # Regex-based purges (for bulk families like mysql, php, dotnet)
+            sudo apt-get purge -y $(dpkg-query -W -f='${binary:Package}\n' | grep -E '^mysql|^php|^dotnet') || true
 
-          # Output the new tag to be used
-          echo "New tag: $NEW_TAG"
+            # Clean up
+            sudo apt-get autoremove -y
+            sudo apt-get autoclean -y
+            echo "some packages purged"
 
-          # Set the new tag as an environment variable to be used in later steps
-          TIME=$(date +"%Y-%m-%d %H:%M.%S")
-          echo "TIME=$TIME" >> $GITHUB_ENV
-          echo "NEW_TAG=${NEW_TAG}" >> $GITHUB_ENV
+            echo "Storage spaces after debloat/clean-up:"
+            df -h
 
-          # Create the tag in the repository
-          git tag $NEW_TAG
-          git push --tags
+        - name: 'Setup dependencies and environment'
+          run: |
+            # Setup package sources and apt
+            sudo cp /etc/apt/sources.list.d/ubuntu.sources /etc/apt/sources.list.d/ubuntu.sources~
+            sudo sed -Ei 's/^Types: deb$/Types: deb deb-src/' /etc/apt/sources.list.d/ubuntu.sources
+            sudo apt-get update -y
 
-          # Get KernelSU version
-          # git clone -b next-susfs https://github.com/KernelSU-Next/KernelSU-Next.git
-          # KSU_NEXT_VERSION=$(cd KernelSU-Next && expr $(/usr/bin/git rev-list --count HEAD) + 10200)
-          git clone -b master https://github.com/backslashxx/KernelSU.git KernelSU-Magic
-          KSU_MAGIC_VERSION=$(cd KernelSU-Magic && expr $(/usr/bin/git rev-list --count HEAD) + 10200 - 32)
-          git clone -b susfs-main https://github.com/rsuntk/KernelSU.git KernelSU-rsuntk
-          KSU_RSUNTK_VERSION=$(cd KernelSU-rsuntk && expr $(/usr/bin/git rev-list --count HEAD) + 10200)
-          git clone -b susfs-main https://github.com/ShirkNeko/SukiSU-Ultra.git KernelSU-SukiSU-Ultra
-          KSU_SUKISU_ULTRA_VERSION=$(cd KernelSU-SukiSU-Ultra && expr $(/usr/bin/git rev-list --count HEAD) + 10200)
+            # Install kernel build dependencies
+            sudo apt build-dep -y linux
 
-          # Input release note
-          echo "RELEASE_NOTES<<EOF" >> $GITHUB_ENV
-          echo "$RELEASE_NOTES" >> $GITHUB_ENV
-          # echo "[KernelSU-Next](https://github.com/KernelSU-Next/KernelSU-Next) Version: $KSU_NEXT_VERSION  " >> $GITHUB_ENV
-          echo "[KernelSU-Next](https://github.com/KernelSU-Next/KernelSU-Next) Not Supported ❌ !  " >> $GITHUB_ENV
-          echo "[KernelSU-Magic](https://github.com/backslashxx/KernelSU) Version: $KSU_MAGIC_VERSION  " >> $GITHUB_ENV
-          echo "[KernelSU-rsuntk](https://github.com/rsuntk/KernelSU) Version: $KSU_RSUNTK_VERSION  " >> $GITHUB_ENV
-          echo "[KernelSU-SukiSU-Ultra](https://github.com/ShirkNeko/SukiSU-Ultra) Version: $KSU_SUKISU_ULTRA_VERSION  " >> $GITHUB_ENV
-          echo "EOF" >> $GITHUB_ENV
+            # Install clang and LLVM
+            if grep -iqE "Clang|LLVM" <<< ${{ github.event.inputs.KERNEL_COMPILER }} && [ -z ${{ github.event.inputs.KERNEL_COMPILER_TOOLCHAIN }} ]; then
+                LATEST_LLVM_TOOLCHAIN=$(curl -sSf https://api.github.com/repos/llvm/llvm-project/releases/latest | grep browser_download_url | cut -d '"' -f 4 | grep -wi "Linux-X64.tar.xz"$)
+                wget $LATEST_LLVM_TOOLCHAIN -O ./LLVM-latest-Linux-X64.tar.xz
+                tar --wildcards -xvpf ./LLVM-latest-Linux-X64.tar.xz --warning=no-file-changed --ignore-failed-read || true
+                rm -rf *.tar.xz
+            fi
 
-      # Create GitHub Release and upload files if make_release is true
-      - name: Create GitHub Release
-        uses: actions/create-release@v1
-        with:
-          tag_name: ${{ env.NEW_TAG }}
-          prerelease: false
-          release_name: "${{ env.RELEASE_NAME }} ${{ env.TIME }}"
-          body: ${{ env.RELEASE_NOTES }}
+            # Install GCC for aarch64 and arm(32)
+            if grep -iqE "GCC|Binutils" <<< ${{ github.event.inputs.KERNEL_COMPILER }} && [ -z ${{ github.event.inputs.KERNEL_COMPILER_TOOLCHAIN }} ]; then
+                wget https://developer.arm.com/-/media/Files/downloads/gnu/14.2.rel1/binrel/arm-gnu-toolchain-14.2.rel1-x86_64-arm-none-linux-gnueabihf.tar.xz https://developer.arm.com/-/media/Files/downloads/gnu/14.2.rel1/binrel/arm-gnu-toolchain-14.2.rel1-x86_64-aarch64-none-linux-gnu.tar.xz
+                for file in *.tar.xz; do tar --wildcards -xvpf $file --warning=no-file-changed --ignore-failed-read || true; done
+                rm -rf *.tar.xz
+            fi
 
-      - name: Upload Release Assets Dynamically
-        run: |
-          # Loop through all files in the downloaded-artifacts directory
-          for file in ./downloaded-artifacts/Kernel-*/*; do
-              # Skip directories
-              if [ -d "$file" ]; then
-                  continue
-              fi
+            # Setup compiler toolchain library PATH
+            export LD_LIBRARY_PATH="$(realpath ~/**/LLVM-*-Linux-X64)/lib:$(realpath ~/**/arm-gnu-toolchain-*-x86_64-aarch64-none-linux-gnu*)/lib:$(realpath ~/**/arm-gnu-toolchain-*-x86_64-arm-none-linux-gnu*)/lib:$LD_LIBRARY_PATH"
 
-              # Upload the file to the GitHub release
-              echo "Uploading $file..."
-              gh release upload ${{ env.NEW_TAG }} "$file"
-          done
+            # Install some general dependencies
+            sudo apt-get install -y p7zip-full tar bzip2 unrar gzip zip unzip python3-dev repo
 
-      # Display Files Uploaded
-      - name: Display Files Uploaded
-        run: |
-          echo "GitHub release created with the following files:"
-          ls ./downloaded-artifacts/**/*
+            # Download and extract compiler toolchain
+            extract ()
+            {
+            if [ -f $1 ] ; then
+                case $1 in
+                *.tar.bz2)   tar xjf $1   ;;
+                *.tar.gz)    tar xzf $1   ;;
+                *.bz2)       bunzip2 $1   ;;
+                *.rar)       unrar x $1   ;;
+                *.gz)        gunzip $1    ;;
+                *.tar)       tar xf $1    ;;
+                *.tbz2)      tar xjf $1   ;;
+                *.tgz)       tar xzf $1   ;;
+                *.zip)       unzip $1     ;;
+                *.Z)         uncompress $1;;
+                *.7z)        7z x $1      ;;
+                *.deb)       ar x $1      ;;
+                *.tar.xz)    tar xf $1    ;;
+                *)           echo "'$1' cannot be extracted via extract()" ;;
+                esac
+            else
+                echo "'$1' is not a valid file"
+            fi
+            }
+
+            if [ ! -z ${{ github.event.inputs.KERNEL_COMPILER_TOOLCHAIN }} ]; then
+                mkdir ./compiler-toolchain/
+                wget ${{ github.event.inputs.KERNEL_COMPILER_TOOLCHAIN }} -P ./compiler-toolchain/
+
+                cd ./compiler-toolchain/
+                extract ./*
+                cd ../
+            fi
+
+            # Compile and install coccinelle
+            sudo apt-get build-dep -y coccinelle
+            git clone --depth=1 https://github.com/coccinelle/coccinelle.git
+            cd ./coccinelle/
+            ./autogen
+            ./configure
+            make -j$(nproc --all)
+            sudo make -j$(nproc --all) install
+
+        - name: 'Clone kernel source'
+          run: |
+            rm -rf ./kernel-src*/
+            mkdir ./kernel-src-clone/
+            cd ./kernel-src-clone/
+
+            if git ls-remote ${{ github.event.inputs.KERNEL_GIT }} | grep -w "${{ github.event.inputs.KERNEL_GIT_BRANCH }}" > /dev/null; then
+                echo "--- Kernel source git link and branch points to a valid git repo! ---"
+                if repo init --no-repo-verify --git-lfs --depth=1 -u ${{ github.event.inputs.KERNEL_GIT }} -b ${{ github.event.inputs.KERNEL_GIT_BRANCH }}; then
+                    echo "--- Syncing via repo ---"
+                    repo sync -c --no-clone-bundle --no-tags --optimized-fetch --prune --force-sync -j$(nproc --all)
+                    echo "--- Syncing finished ---"
+                    cd ..
+                    ln -sf $(find ./kernel-src-clone/ -maxdepth 2 -type d -name "common" | head -n 1) ./kernel-src
+                else
+                    echo "--- Cloning via git ---"
+                    rm -rf ./.repo/
+                    cd ..
+                    git clone --depth=1 ${{ github.event.inputs.KERNEL_GIT }} -b ${{ github.event.inputs.KERNEL_GIT_BRANCH }} ./kernel-src-clone/
+                    echo "--- Cloning finished ---"
+                    ln -sf ./kernel-src-clone ./kernel-src
+                fi
+            elif git ls-remote ${{ github.event.inputs.KERNEL_GIT }} > /dev/null; then
+                echo "--- Kernel source git link points to a valid git repo, but the branch specified is invalid, please specify the branch properly! ---"
+                exit 1
+            else
+                echo "--- Kernel source git link and branch points to an invalid git repo, please specify them properly! ---"
+                exit 1
+            fi
+
+        - name: 'Clone any submodules if present'
+          working-directory: './kernel-src'
+          run: |
+            git submodule init; git submodule update
+
+        - name: 'Patch KernelSU repository into the kernel source'
+          working-directory: './kernel-src'
+          run: |
+            # Revert any old KernelSU patches
+            [ -L "drivers/kernelsu" ] && rm "drivers/kernelsu" && echo "[-] Symlink removed."
+            grep -q "kernelsu" "./drivers/Makefile" && sed -i '/kernelsu/d' "./drivers/Makefile" && echo "[-] Makefile reverted."
+            grep -q "drivers/kernelsu/Kconfig" "./drivers/Kconfig" && sed -i '/drivers\/kernelsu\/Kconfig/d' "./drivers/Kconfig" && echo "[-] Kconfig reverted."
+            if [ -d "./KernelSU*" ]; then
+                rm -rf "./KernelSU*" && echo "[-] KernelSU directory deleted."
+            fi
+
+            # Clone the KernelSU repository
+            if git ls-remote ${{ github.event.inputs.KSU_GIT }} | grep -w "${{ github.event.inputs.KSU_GIT_BRANCH }}" > /dev/null; then
+                echo "--- KernelSU git link and branch points to a valid git repo! ---"
+            	git clone ${{ github.event.inputs.KSU_GIT }} -b ${{ github.event.inputs.KSU_GIT_BRANCH }} ./KernelSU
+            elif git ls-remote ${{ github.event.inputs.KSU_GIT }} > /dev/null; then
+                echo "--- KernelSU git link points to a valid git repo, but the branch specified is invalid, please specify the branch properly! ---"
+                exit 1
+            else
+                echo "--- KernelSU git link and branch points to an invalid git repo, please specify them properly! ---"
+                exit 1
+            fi
+
+            # Apply KernelSU patches
+            ln -sf ../KernelSU/kernel ./drivers/kernelsu
+            grep -q "kernelsu" "./drivers/Makefile" || printf "\nobj-\$(CONFIG_KSU) += kernelsu/\n" >> "./drivers/Makefile" && echo "[+] Modified Makefile."
+            grep -q "source \"drivers/kernelsu/Kconfig\"" "./drivers/Kconfig" || sed -i "/endmenu/i\source \"drivers/kernelsu/Kconfig\"" "./drivers/Kconfig" && echo "[+] Modified Kconfig."
+            echo '[+] Done.'
+
+        - name: 'Patch KernelSU manual scope-minimized hooks into the kernel source'
+          working-directory: './kernel-src'
+          run: |
+            # Clone the repository which contains the patch
+            git clone --depth=1 https://github.com/devnoname120/kernelsu-coccinelle.git
+
+            # Patch the kernel source with scope-minimized hooks
+            ./kernelsu-coccinelle/scope-minimized-hooks/apply.sh .
+
+            # Cleanup
+            rm -rf ./kernelsu-coccinelle/
+
+            # Delete files that may conflict with kernel functionality
+            rm -rf ./android/abi_gki_protected_exports*
+
+        - name: 'Generate the kernel .config file'
+          working-directory: './kernel-src'
+          run: |
+            shopt -s globstar
+
+            # Setup compiler toolchain library PATH
+            export LD_LIBRARY_PATH="$(realpath ~/**/LLVM-*-Linux-X64)/lib:$(realpath ~/**/arm-gnu-toolchain-*-x86_64-aarch64-none-linux-gnu*)/lib:$(realpath ~/**/arm-gnu-toolchain-*-x86_64-arm-none-linux-gnu*)/lib:$LD_LIBRARY_PATH"
+
+            rm -f ./scripts/config; wget https://raw.githubusercontent.com/torvalds/linux/refs/heads/master/scripts/config -O ./scripts/config; chmod a+x ./scripts/config
+
+            # Generate kernel config using make
+            if [ ${{ github.event.inputs.KERNEL_COMPILER }} == 'Clang/LLVM' ]; then
+                if [ ! -z ${{ github.event.inputs.KERNEL_COMPILER_TOOLCHAIN }} ]; then
+                    make ARCH=${{ github.event.inputs.KERNEL_ARCH }} CC=$(realpath ~/**/compiler-toolchain)/${{ github.event.inputs.KERNEL_COMPILER_PREFIX }}clang LD=$(realpath ~/**/compiler-toolchain)/${{ github.event.inputs.KERNEL_COMPILER_PREFIX }}ld.lld AR=$(realpath ~/**/compiler-toolchain)/${{ github.event.inputs.KERNEL_COMPILER_PREFIX }}llvm-ar NM=$(realpath ~/**/compiler-toolchain)/${{ github.event.inputs.KERNEL_COMPILER_PREFIX }}llvm-nm STRIP=$(realpath ~/**/compiler-toolchain)/${{ github.event.inputs.KERNEL_COMPILER_PREFIX }}llvm-strip OBJCOPY=$(realpath ~/**/compiler-toolchain)/${{ github.event.inputs.KERNEL_COMPILER_PREFIX }}llvm-objcopy OBJDUMP=$(realpath ~/**/compiler-toolchain)/${{ github.event.inputs.KERNEL_COMPILER_PREFIX }}llvm-objdump OBJSIZE=$(realpath ~/**/compiler-toolchain)/${{ github.event.inputs.KERNEL_COMPILER_PREFIX }}llvm-size READELF=$(realpath ~/**/compiler-toolchain)/${{ github.event.inputs.KERNEL_COMPILER_PREFIX }}llvm-readelf HOSTCC=$(realpath ~/**/compiler-toolchain)/${{ github.event.inputs.KERNEL_COMPILER_PREFIX }}clang HOSTCXX=$(realpath ~/**/compiler-toolchain)/${{ github.event.inputs.KERNEL_COMPILER_PREFIX }}clang++ HOSTAR=$(realpath ~/**/compiler-toolchain)/${{ github.event.inputs.KERNEL_COMPILER_PREFIX }}llvm-ar HOSTLD=$(realpath ~/**/compiler-toolchain)/${{ github.event.inputs.KERNEL_COMPILER_PREFIX }}ld.lld -j$(nproc --all) O=out ${{ github.event.inputs.KERNEL_CONFIGS }}
+                else
+                    make ARCH=${{ github.event.inputs.KERNEL_ARCH }} CC=$(realpath ~/**/LLVM-*-Linux-X64/bin)/clang LD=$(realpath ~/**/LLVM-*-Linux-X64/bin)/ld.lld AR=$(realpath ~/**/LLVM-*-Linux-X64/bin)/llvm-ar NM=$(realpath ~/**/LLVM-*-Linux-X64/bin)/llvm-nm STRIP=$(realpath ~/**/LLVM-*-Linux-X64/bin)/llvm-strip OBJCOPY=$(realpath ~/**/LLVM-*-Linux-X64/bin)/llvm-objcopy OBJDUMP=$(realpath ~/**/LLVM-*-Linux-X64/bin)/llvm-objdump OBJSIZE=$(realpath ~/**/LLVM-*-Linux-X64/bin)/llvm-size READELF=$(realpath ~/**/LLVM-*-Linux-X64/bin)/llvm-readelf HOSTCC=$(realpath ~/**/LLVM-*-Linux-X64/bin)/clang HOSTCXX=$(realpath ~/**/LLVM-*-Linux-X64/bin)/clang++ HOSTAR=$(realpath ~/**/LLVM-*-Linux-X64/bin)/llvm-ar HOSTLD=$(realpath ~/**/LLVM-*-Linux-X64/bin)/ld.lld -j$(nproc --all) O=out ${{ github.event.inputs.KERNEL_CONFIGS }}
+                fi
+            fi
+
+            if [ ${{ github.event.inputs.KERNEL_COMPILER }} == 'GCC/Binutils' ]; then
+                if [ ! -z ${{ github.event.inputs.KERNEL_COMPILER_TOOLCHAIN }} ]; then
+                    make ARCH=${{ github.event.inputs.KERNEL_ARCH }} CC=$(realpath ~/**/compiler-toolchain)/${{ github.event.inputs.KERNEL_COMPILER_PREFIX }}gcc CROSS_COMPILE=$(realpath ~/**/compiler-toolchain)/${{ github.event.inputs.KERNEL_COMPILER_PREFIX }} -j$(nproc --all) O=out ${{ github.event.inputs.KERNEL_CONFIGS }}
+                else
+                    if [ ${{ github.event.inputs.KERNEL_ARCH }} == 'arm' ]; then
+                        make ARCH=${{ github.event.inputs.KERNEL_ARCH }} CC=$(realpath ~/**/arm-gnu-toolchain-*-x86_64-arm-none-linux-gnu*/bin)/arm-none-linux-gnueabihf-gcc CROSS_COMPILE=$(realpath ~/**/arm-gnu-toolchain-*-x86_64-arm-none-linux-gnu*/bin)/arm-none-linux-gnueabihf- -j$(nproc --all) O=out ${{ github.event.inputs.KERNEL_CONFIGS }}
+                    else
+                        make ARCH=${{ github.event.inputs.KERNEL_ARCH }} CC=$(realpath ~/**/arm-gnu-toolchain-*-x86_64-aarch64-none-linux-gnu*/bin)/aarch64-none-linux-gnu-gcc CROSS_COMPILE=$(realpath ~/**/arm-gnu-toolchain-*-x86_64-aarch64-none-linux-gnu*/bin)/aarch64-none-linux-gnu- CROSS_COMPILE_ARM32=$(realpath ~/**/arm-gnu-toolchain-*-x86_64-arm-none-linux-gnu*/bin)/arm-none-linux-gnueabihf- -j$(nproc --all) O=out ${{ github.event.inputs.KERNEL_CONFIGS }}
+                    fi
+                fi
+            fi
+
+            if [ ${{ github.event.inputs.KERNEL_COMPILER }} == 'Clang/Binutils' ]; then
+                if [ ! -z ${{ github.event.inputs.KERNEL_COMPILER_TOOLCHAIN }} ]; then
+                    if [ ${{ github.event.inputs.KERNEL_ARCH }} == 'arm' ]; then
+                        make ARCH=${{ github.event.inputs.KERNEL_ARCH }} CC=$(realpath ~/**/compiler-toolchain)/${{ github.event.inputs.KERNEL_COMPILER_PREFIX }}clang CLANG_TRIPLE=$(realpath ~/**/arm-gnu-toolchain-*-x86_64-arm-none-linux-gnu*/bin)/arm-none-linux-gnueabihf- CROSS_COMPILE=$(realpath ~/**/compiler-toolchain)/${{ github.event.inputs.KERNEL_COMPILER_PREFIX }} -j$(nproc --all) O=out ${{ github.event.inputs.KERNEL_CONFIGS }}
+                    else
+                        make ARCH=${{ github.event.inputs.KERNEL_ARCH }} CC=$(realpath ~/**/compiler-toolchain)/${{ github.event.inputs.KERNEL_COMPILER_PREFIX }}clang CLANG_TRIPLE=$(realpath ~/**/arm-gnu-toolchain-*-x86_64-aarch64-none-linux-gnu*/bin)/aarch64-none-linux-gnu- CROSS_COMPILE=$(realpath ~/**/compiler-toolchain)/${{ github.event.inputs.KERNEL_COMPILER_PREFIX }} -j$(nproc --all) O=out ${{ github.event.inputs.KERNEL_CONFIGS }}
+                    fi
+                else
+                    if [ ${{ github.event.inputs.KERNEL_ARCH }} == 'arm' ]; then
+                        make ARCH=${{ github.event.inputs.KERNEL_ARCH }} CC=$(realpath ~/**/LLVM-*-Linux-X64/bin)/clang CLANG_TRIPLE=$(realpath ~/**/arm-gnu-toolchain-*-x86_64-arm-none-linux-gnu*/bin)/arm-none-linux-gnueabihf- CROSS_COMPILE=$(realpath ~/**/arm-gnu-toolchain-*-x86_64-arm-none-linux-gnu*/bin)/arm-none-linux-gnueabihf- -j$(nproc --all) O=out ${{ github.event.inputs.KERNEL_CONFIGS }}
+                    else
+                        make ARCH=${{ github.event.inputs.KERNEL_ARCH }} CC=$(realpath ~/**/LLVM-*-Linux-X64/bin)/clang CLANG_TRIPLE=$(realpath ~/**/arm-gnu-toolchain-*-x86_64-aarch64-none-linux-gnu*/bin)/aarch64-none-linux-gnu- CROSS_COMPILE=$(realpath ~/**/arm-gnu-toolchain-*-x86_64-aarch64-none-linux-gnu*/bin)/aarch64-none-linux-gnu- CROSS_COMPILE_ARM32=$(realpath ~/**/arm-gnu-toolchain-*-x86_64-arm-none-linux-gnu*/bin)/arm-none-linux-gnueabihf- -j$(nproc --all) O=out ${{ github.event.inputs.KERNEL_CONFIGS }}
+                    fi
+                fi
+            fi
+
+            if [ ${{ github.event.inputs.KERNEL_COMPILER }} == 'GCC/LLVM' ]; then
+                if [ ! -z ${{ github.event.inputs.KERNEL_COMPILER_TOOLCHAIN }} ]; then
+                    make ARCH=${{ github.event.inputs.KERNEL_ARCH }} CC=$(realpath ~/**/compiler-toolchain)/${{ github.event.inputs.KERNEL_COMPILER_PREFIX }}gcc LD=$(realpath ~/**/compiler-toolchain)/${{ github.event.inputs.KERNEL_COMPILER_PREFIX }}ld.lld AR=$(realpath ~/**/compiler-toolchain)/${{ github.event.inputs.KERNEL_COMPILER_PREFIX }}llvm-ar NM=$(realpath ~/**/compiler-toolchain)/${{ github.event.inputs.KERNEL_COMPILER_PREFIX }}llvm-nm STRIP=$(realpath ~/**/compiler-toolchain)/${{ github.event.inputs.KERNEL_COMPILER_PREFIX }}llvm-strip OBJCOPY=$(realpath ~/**/compiler-toolchain)/${{ github.event.inputs.KERNEL_COMPILER_PREFIX }}llvm-objcopy OBJDUMP=$(realpath ~/**/compiler-toolchain)/${{ github.event.inputs.KERNEL_COMPILER_PREFIX }}llvm-objdump OBJSIZE=$(realpath ~/**/compiler-toolchain)/${{ github.event.inputs.KERNEL_COMPILER_PREFIX }}llvm-size READELF=$(realpath ~/**/compiler-toolchain)/${{ github.event.inputs.KERNEL_COMPILER_PREFIX }}llvm-readelf HOSTCC=$(realpath ~/**/compiler-toolchain)/${{ github.event.inputs.KERNEL_COMPILER_PREFIX }}clang HOSTCXX=$(realpath ~/**/compiler-toolchain)/${{ github.event.inputs.KERNEL_COMPILER_PREFIX }}clang++ HOSTAR=$(realpath ~/**/compiler-toolchain)/${{ github.event.inputs.KERNEL_COMPILER_PREFIX }}llvm-ar HOSTLD=$(realpath ~/**/compiler-toolchain)/${{ github.event.inputs.KERNEL_COMPILER_PREFIX }}ld.lld -j$(nproc --all) O=out ${{ github.event.inputs.KERNEL_CONFIGS }}
+                else
+                    if [ ${{ github.event.inputs.KERNEL_ARCH }} == 'arm' ]; then
+                        make ARCH=${{ github.event.inputs.KERNEL_ARCH }} CC=$(realpath ~/**/arm-gnu-toolchain-*-x86_64-arm-none-linux-gnu*/bin)/arm-none-linux-gnueabihf-gcc LD=$(realpath ~/**/LLVM-*-Linux-X64/bin)/ld.lld AR=$(realpath ~/**/LLVM-*-Linux-X64/bin)/llvm-ar NM=$(realpath ~/**/LLVM-*-Linux-X64/bin)/llvm-nm STRIP=$(realpath ~/**/LLVM-*-Linux-X64/bin)/llvm-strip OBJCOPY=$(realpath ~/**/LLVM-*-Linux-X64/bin)/llvm-objcopy OBJDUMP=$(realpath ~/**/LLVM-*-Linux-X64/bin)/llvm-objdump OBJSIZE=$(realpath ~/**/LLVM-*-Linux-X64/bin)/llvm-size READELF=$(realpath ~/**/LLVM-*-Linux-X64/bin)/llvm-readelf HOSTCC=$(realpath ~/**/LLVM-*-Linux-X64/bin)/clang HOSTCXX=$(realpath ~/**/LLVM-*-Linux-X64/bin)/clang++ HOSTAR=$(realpath ~/**/LLVM-*-Linux-X64/bin)/llvm-ar HOSTLD=$(realpath ~/**/LLVM-*-Linux-X64/bin)/ld.lld -j$(nproc --all) O=out ${{ github.event.inputs.KERNEL_CONFIGS }}
+                    else
+                        make ARCH=${{ github.event.inputs.KERNEL_ARCH }} CC=$(realpath ~/**/arm-gnu-toolchain-*-x86_64-aarch64-none-linux-gnu*/bin)/aarch64-none-linux-gnu-gcc LD=$(realpath ~/**/LLVM-*-Linux-X64/bin)/ld.lld AR=$(realpath ~/**/LLVM-*-Linux-X64/bin)/llvm-ar NM=$(realpath ~/**/LLVM-*-Linux-X64/bin)/llvm-nm STRIP=$(realpath ~/**/LLVM-*-Linux-X64/bin)/llvm-strip OBJCOPY=$(realpath ~/**/LLVM-*-Linux-X64/bin)/llvm-objcopy OBJDUMP=$(realpath ~/**/LLVM-*-Linux-X64/bin)/llvm-objdump OBJSIZE=$(realpath ~/**/LLVM-*-Linux-X64/bin)/llvm-size READELF=$(realpath ~/**/LLVM-*-Linux-X64/bin)/llvm-readelf HOSTCC=$(realpath ~/**/LLVM-*-Linux-X64/bin)/clang HOSTCXX=$(realpath ~/**/LLVM-*-Linux-X64/bin)/clang++ HOSTAR=$(realpath ~/**/LLVM-*-Linux-X64/bin)/llvm-ar HOSTLD=$(realpath ~/**/LLVM-*-Linux-X64/bin)/ld.lld -j$(nproc --all) O=out ${{ github.event.inputs.KERNEL_CONFIGS }}
+                    fi
+                fi
+            fi
+
+            ./scripts/config --disable LOCALVERSION_AUTO --file out/.config
+            sed -i '/res="$res${scm:++}"/d' scripts/setlocalversion
+            echo 'CONFIG_KSU_KPROBES_HOOK=n' >> out/.config
+
+            if [ $(./scripts/config --state LTO_CLANG_FULL --file out/.config) == 'y' ]; then
+                ./scripts/config --disable LTO_CLANG_FULL --file out/.config
+                ./scripts/config --enable LTO_CLANG_THIN --file out/.config
+            fi
+
+        - name: 'Build kernel'
+          working-directory: './kernel-src'
+          run: |
+            shopt -s globstar
+
+            # Setup compiler toolchain library PATH
+            export LD_LIBRARY_PATH="$(realpath ~/**/LLVM-*-Linux-X64)/lib:$(realpath ~/**/arm-gnu-toolchain-*-x86_64-aarch64-none-linux-gnu*)/lib:$(realpath ~/**/arm-gnu-toolchain-*-x86_64-arm-none-linux-gnu*)/lib:$LD_LIBRARY_PATH"
+
+            # Compile using make
+            if [ ${{ github.event.inputs.KERNEL_COMPILER }} == 'Clang/LLVM' ]; then
+                if [ ! -z ${{ github.event.inputs.KERNEL_COMPILER_TOOLCHAIN }} ]; then
+                    make ARCH=${{ github.event.inputs.KERNEL_ARCH }} CC=$(realpath ~/**/compiler-toolchain)/${{ github.event.inputs.KERNEL_COMPILER_PREFIX }}clang LD=$(realpath ~/**/compiler-toolchain)/${{ github.event.inputs.KERNEL_COMPILER_PREFIX }}ld.lld AR=$(realpath ~/**/compiler-toolchain)/${{ github.event.inputs.KERNEL_COMPILER_PREFIX }}llvm-ar NM=$(realpath ~/**/compiler-toolchain)/${{ github.event.inputs.KERNEL_COMPILER_PREFIX }}llvm-nm STRIP=$(realpath ~/**/compiler-toolchain)/${{ github.event.inputs.KERNEL_COMPILER_PREFIX }}llvm-strip OBJCOPY=$(realpath ~/**/compiler-toolchain)/${{ github.event.inputs.KERNEL_COMPILER_PREFIX }}llvm-objcopy OBJDUMP=$(realpath ~/**/compiler-toolchain)/${{ github.event.inputs.KERNEL_COMPILER_PREFIX }}llvm-objdump OBJSIZE=$(realpath ~/**/compiler-toolchain)/${{ github.event.inputs.KERNEL_COMPILER_PREFIX }}llvm-size READELF=$(realpath ~/**/compiler-toolchain)/${{ github.event.inputs.KERNEL_COMPILER_PREFIX }}llvm-readelf HOSTCC=$(realpath ~/**/compiler-toolchain)/${{ github.event.inputs.KERNEL_COMPILER_PREFIX }}clang HOSTCXX=$(realpath ~/**/compiler-toolchain)/${{ github.event.inputs.KERNEL_COMPILER_PREFIX }}clang++ HOSTAR=$(realpath ~/**/compiler-toolchain)/${{ github.event.inputs.KERNEL_COMPILER_PREFIX }}llvm-ar HOSTLD=$(realpath ~/**/compiler-toolchain)/${{ github.event.inputs.KERNEL_COMPILER_PREFIX }}ld.lld -j$(nproc --all) O=out
+                else
+                    make ARCH=${{ github.event.inputs.KERNEL_ARCH }} CC=$(realpath ~/**/LLVM-*-Linux-X64/bin)/clang LD=$(realpath ~/**/LLVM-*-Linux-X64/bin)/ld.lld AR=$(realpath ~/**/LLVM-*-Linux-X64/bin)/llvm-ar NM=$(realpath ~/**/LLVM-*-Linux-X64/bin)/llvm-nm STRIP=$(realpath ~/**/LLVM-*-Linux-X64/bin)/llvm-strip OBJCOPY=$(realpath ~/**/LLVM-*-Linux-X64/bin)/llvm-objcopy OBJDUMP=$(realpath ~/**/LLVM-*-Linux-X64/bin)/llvm-objdump OBJSIZE=$(realpath ~/**/LLVM-*-Linux-X64/bin)/llvm-size READELF=$(realpath ~/**/LLVM-*-Linux-X64/bin)/llvm-readelf HOSTCC=$(realpath ~/**/LLVM-*-Linux-X64/bin)/clang HOSTCXX=$(realpath ~/**/LLVM-*-Linux-X64/bin)/clang++ HOSTAR=$(realpath ~/**/LLVM-*-Linux-X64/bin)/llvm-ar HOSTLD=$(realpath ~/**/LLVM-*-Linux-X64/bin)/ld.lld -j$(nproc --all) O=out
+                fi
+            fi
+
+            if [ ${{ github.event.inputs.KERNEL_COMPILER }} == 'GCC/Binutils' ]; then
+                if [ ! -z ${{ github.event.inputs.KERNEL_COMPILER_TOOLCHAIN }} ]; then
+                    make ARCH=${{ github.event.inputs.KERNEL_ARCH }} CC=$(realpath ~/**/compiler-toolchain)/${{ github.event.inputs.KERNEL_COMPILER_PREFIX }}gcc CROSS_COMPILE=$(realpath ~/**/compiler-toolchain)/${{ github.event.inputs.KERNEL_COMPILER_PREFIX }} -j$(nproc --all) O=out
+                else
+                    if [ ${{ github.event.inputs.KERNEL_ARCH }} == 'arm' ]; then
+                        make ARCH=${{ github.event.inputs.KERNEL_ARCH }} CC=$(realpath ~/**/arm-gnu-toolchain-*-x86_64-arm-none-linux-gnu*/bin)/arm-none-linux-gnueabihf-gcc CROSS_COMPILE=$(realpath ~/**/arm-gnu-toolchain-*-x86_64-arm-none-linux-gnu*/bin)/arm-none-linux-gnueabihf- -j$(nproc --all) O=out
+                    else
+                        make ARCH=${{ github.event.inputs.KERNEL_ARCH }} CC=$(realpath ~/**/arm-gnu-toolchain-*-x86_64-aarch64-none-linux-gnu*/bin)/aarch64-none-linux-gnu-gcc CROSS_COMPILE=$(realpath ~/**/arm-gnu-toolchain-*-x86_64-aarch64-none-linux-gnu*/bin)/aarch64-none-linux-gnu- CROSS_COMPILE_ARM32=$(realpath ~/**/arm-gnu-toolchain-*-x86_64-arm-none-linux-gnu*/bin)/arm-none-linux-gnueabihf- -j$(nproc --all) O=out
+                    fi
+                fi
+            fi
+
+            if [ ${{ github.event.inputs.KERNEL_COMPILER }} == 'Clang/Binutils' ]; then
+                if [ ! -z ${{ github.event.inputs.KERNEL_COMPILER_TOOLCHAIN }} ]; then
+                    if [ ${{ github.event.inputs.KERNEL_ARCH }} == 'arm' ]; then
+                        make ARCH=${{ github.event.inputs.KERNEL_ARCH }} CC=$(realpath ~/**/compiler-toolchain)/${{ github.event.inputs.KERNEL_COMPILER_PREFIX }}clang CLANG_TRIPLE=$(realpath ~/**/arm-gnu-toolchain-*-x86_64-arm-none-linux-gnu*/bin)/arm-none-linux-gnueabihf- CROSS_COMPILE=$(realpath ~/**/compiler-toolchain)/${{ github.event.inputs.KERNEL_COMPILER_PREFIX }} -j$(nproc --all) O=out
+                    else
+                        make ARCH=${{ github.event.inputs.KERNEL_ARCH }} CC=$(realpath ~/**/compiler-toolchain)/${{ github.event.inputs.KERNEL_COMPILER_PREFIX }}clang CLANG_TRIPLE=$(realpath ~/**/arm-gnu-toolchain-*-x86_64-aarch64-none-linux-gnu*/bin)/aarch64-none-linux-gnu- CROSS_COMPILE=$(realpath ~/**/compiler-toolchain)/${{ github.event.inputs.KERNEL_COMPILER_PREFIX }} -j$(nproc --all) O=out
+                    fi
+                else
+                    if [ ${{ github.event.inputs.KERNEL_ARCH }} == 'arm' ]; then
+                        make ARCH=${{ github.event.inputs.KERNEL_ARCH }} CC=$(realpath ~/**/LLVM-*-Linux-X64/bin)/clang CLANG_TRIPLE=$(realpath ~/**/arm-gnu-toolchain-*-x86_64-arm-none-linux-gnu*/bin)/arm-none-linux-gnueabihf- CROSS_COMPILE=$(realpath ~/**/arm-gnu-toolchain-*-x86_64-arm-none-linux-gnu*/bin)/arm-none-linux-gnueabihf- -j$(nproc --all) O=out
+                    else
+                        make ARCH=${{ github.event.inputs.KERNEL_ARCH }} CC=$(realpath ~/**/LLVM-*-Linux-X64/bin)/clang CLANG_TRIPLE=$(realpath ~/**/arm-gnu-toolchain-*-x86_64-aarch64-none-linux-gnu*/bin)/aarch64-none-linux-gnu- CROSS_COMPILE=$(realpath ~/**/arm-gnu-toolchain-*-x86_64-aarch64-none-linux-gnu*/bin)/aarch64-none-linux-gnu- CROSS_COMPILE_ARM32=$(realpath ~/**/arm-gnu-toolchain-*-x86_64-arm-none-linux-gnu*/bin)/arm-none-linux-gnueabihf- -j$(nproc --all) O=out
+                    fi
+                fi
+            fi
+
+            if [ ${{ github.event.inputs.KERNEL_COMPILER }} == 'GCC/LLVM' ]; then
+                if [ ! -z ${{ github.event.inputs.KERNEL_COMPILER_TOOLCHAIN }} ]; then
+                    make ARCH=${{ github.event.inputs.KERNEL_ARCH }} CC=$(realpath ~/**/compiler-toolchain)/${{ github.event.inputs.KERNEL_COMPILER_PREFIX }}gcc LD=$(realpath ~/**/compiler-toolchain)/${{ github.event.inputs.KERNEL_COMPILER_PREFIX }}ld.lld AR=$(realpath ~/**/compiler-toolchain)/${{ github.event.inputs.KERNEL_COMPILER_PREFIX }}llvm-ar NM=$(realpath ~/**/compiler-toolchain)/${{ github.event.inputs.KERNEL_COMPILER_PREFIX }}llvm-nm STRIP=$(realpath ~/**/compiler-toolchain)/${{ github.event.inputs.KERNEL_COMPILER_PREFIX }}llvm-strip OBJCOPY=$(realpath ~/**/compiler-toolchain)/${{ github.event.inputs.KERNEL_COMPILER_PREFIX }}llvm-objcopy OBJDUMP=$(realpath ~/**/compiler-toolchain)/${{ github.event.inputs.KERNEL_COMPILER_PREFIX }}llvm-objdump OBJSIZE=$(realpath ~/**/compiler-toolchain)/${{ github.event.inputs.KERNEL_COMPILER_PREFIX }}llvm-size READELF=$(realpath ~/**/compiler-toolchain)/${{ github.event.inputs.KERNEL_COMPILER_PREFIX }}llvm-readelf HOSTCC=$(realpath ~/**/compiler-toolchain)/${{ github.event.inputs.KERNEL_COMPILER_PREFIX }}clang HOSTCXX=$(realpath ~/**/compiler-toolchain)/${{ github.event.inputs.KERNEL_COMPILER_PREFIX }}clang++ HOSTAR=$(realpath ~/**/compiler-toolchain)/${{ github.event.inputs.KERNEL_COMPILER_PREFIX }}llvm-ar HOSTLD=$(realpath ~/**/compiler-toolchain)/${{ github.event.inputs.KERNEL_COMPILER_PREFIX }}ld.lld -j$(nproc --all) O=out
+                else
+                    if [ ${{ github.event.inputs.KERNEL_ARCH }} == 'arm' ]; then
+                        make ARCH=${{ github.event.inputs.KERNEL_ARCH }} CC=$(realpath ~/**/arm-gnu-toolchain-*-x86_64-arm-none-linux-gnu*/bin)/arm-none-linux-gnueabihf-gcc LD=$(realpath ~/**/LLVM-*-Linux-X64/bin)/ld.lld AR=$(realpath ~/**/LLVM-*-Linux-X64/bin)/llvm-ar NM=$(realpath ~/**/LLVM-*-Linux-X64/bin)/llvm-nm STRIP=$(realpath ~/**/LLVM-*-Linux-X64/bin)/llvm-strip OBJCOPY=$(realpath ~/**/LLVM-*-Linux-X64/bin)/llvm-objcopy OBJDUMP=$(realpath ~/**/LLVM-*-Linux-X64/bin)/llvm-objdump OBJSIZE=$(realpath ~/**/LLVM-*-Linux-X64/bin)/llvm-size READELF=$(realpath ~/**/LLVM-*-Linux-X64/bin)/llvm-readelf HOSTCC=$(realpath ~/**/LLVM-*-Linux-X64/bin)/clang HOSTCXX=$(realpath ~/**/LLVM-*-Linux-X64/bin)/clang++ HOSTAR=$(realpath ~/**/LLVM-*-Linux-X64/bin)/llvm-ar HOSTLD=$(realpath ~/**/LLVM-*-Linux-X64/bin)/ld.lld -j$(nproc --all) O=out
+                    else
+                        make ARCH=${{ github.event.inputs.KERNEL_ARCH }} CC=$(realpath ~/**/arm-gnu-toolchain-*-x86_64-aarch64-none-linux-gnu*/bin)/aarch64-none-linux-gnu-gcc LD=$(realpath ~/**/LLVM-*-Linux-X64/bin)/ld.lld AR=$(realpath ~/**/LLVM-*-Linux-X64/bin)/llvm-ar NM=$(realpath ~/**/LLVM-*-Linux-X64/bin)/llvm-nm STRIP=$(realpath ~/**/LLVM-*-Linux-X64/bin)/llvm-strip OBJCOPY=$(realpath ~/**/LLVM-*-Linux-X64/bin)/llvm-objcopy OBJDUMP=$(realpath ~/**/LLVM-*-Linux-X64/bin)/llvm-objdump OBJSIZE=$(realpath ~/**/LLVM-*-Linux-X64/bin)/llvm-size READELF=$(realpath ~/**/LLVM-*-Linux-X64/bin)/llvm-readelf HOSTCC=$(realpath ~/**/LLVM-*-Linux-X64/bin)/clang HOSTCXX=$(realpath ~/**/LLVM-*-Linux-X64/bin)/clang++ HOSTAR=$(realpath ~/**/LLVM-*-Linux-X64/bin)/llvm-ar HOSTLD=$(realpath ~/**/LLVM-*-Linux-X64/bin)/ld.lld -j$(nproc --all) O=out
+                    fi
+                fi
+            fi
+
+        - name: 'Organize boot artifacts'
+          working-directory: './kernel-src'
+          run: |
+            # Copy all boot-related build artifacts into a seperate folder
+            mkdir -p ../kernel-build-artifacts-${{ github.event.inputs.KERNEL_ARCH }}-$(date +"%Y%m%d")/
+            cp -rf out/arch/${{ github.event.inputs.KERNEL_ARCH }}/boot/* ../kernel-build-artifacts*/
+
+        - name: 'Upload kernel build artifacts'
+          uses: actions/upload-artifact@v4
+          with:
+            name: kernel-build-artifacts
+            path: ./kernel-build-artifacts*/
