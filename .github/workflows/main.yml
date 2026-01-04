@@ -42,7 +42,7 @@ jobs:
         export CROSS_COMPILE=aarch64-linux-gnu-
 
         make mrproper
-        make a20s_eur_open_defconfig
+        make a20s_defconfig
         make -j$(nproc)
 
     - name: Upload Image.gz-dtb
