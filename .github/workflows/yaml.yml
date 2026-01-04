@@ -37,6 +37,15 @@ jobs:
           cd kernel
           export ARCH=arm64
           export SUBARCH=arm64
-          export CROSS_COMPILE=aarch64-linux-android-
+          aarch64-linux-gnu-gcc
           make a20s_eur_open_defconfig
           make -j$(nproc)
+      - name: Install GCC toolchain
+        run: |
+         sudo apt update
+         sudo apt install -y gcc-aarch64-linux-gnu
+         which aarch64-linux-gnu-gcc
+         aarch64-linux-gnu-gcc --version
+         make mrproper
+         make a20s_defconfig
+         make -j$(nproc)
