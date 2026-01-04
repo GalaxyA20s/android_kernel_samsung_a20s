@@ -1,0 +1,43 @@
+name: Build KernelSU A20s
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+
+    steps:
+      - name: Checkout kernel source
+        uses: actions/checkout@v4
+        with:
+          repository: https://github.com/riski0/android_kernel_samsung_2a20s.git/kernel_samsung_a20s
+          ref: main
+          path: kernel
+
+      - name: Install dependencies
+        run: |
+          sudo apt update
+          sudo apt install -y \
+            git bc bison flex libssl-dev \
+            make gcc clang lld \
+            libelf-dev dwarves
+
+      - name: Clone KernelSU
+        run: |
+          git clone https://github.com/tiann/KernelSU.git
+
+      - name: Setup KernelSU
+        run: |
+          cd kernel
+          ../KernelSU/kernel/setup.sh
+
+      - name: Build kernel
+        run: |
+          cd kernel
+          export ARCH=arm64
+          export SUBARCH=arm64
+          export CC=clang
+          export LLVM=1
+          make a20s_eur_open_defconfig
+          make -j$(nproc)
