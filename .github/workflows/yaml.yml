@@ -11,7 +11,7 @@ jobs:
       - name: Checkout kernel source
         uses: actions/checkout@v4
         with:
-          repository: https://github.com/riski0/android_kernel_samsung_2a20s/kernel_samsung_a20s
+          repository: riski0/android_kernel_samsung_2a20s
           ref: main
           path: kernel
 
