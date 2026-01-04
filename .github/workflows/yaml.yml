@@ -31,7 +31,14 @@ jobs:
         run: |
           cd kernel
           ../KernelSU/kernel/setup.sh
-
+      - name: Install GCC toolchain
+        run: |
+         sudo apt update
+         sudo apt install -y gcc-aarch64-linux-gnu
+         - name: Check GCC
+  run: |
+    which aarch64-linux-gnu-gcc || echo "NOT FOUND"
+    aarch64-linux-gnu-gcc --version || true
       - name: Build kernel
         run: |
           cd kernel
@@ -40,10 +47,7 @@ jobs:
           aarch64-linux-gnu-gcc
           make a20s_eur_open_defconfig
           make -j$(nproc)
-      - name: Install GCC toolchain
-        run: |
-         sudo apt update
-         sudo apt install -y gcc-aarch64-linux-gnu
+
          which aarch64-linux-gnu-gcc
          aarch64-linux-gnu-gcc --version
          make mrproper
