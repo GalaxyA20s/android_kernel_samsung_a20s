@@ -36,9 +36,9 @@ jobs:
          sudo apt update
          sudo apt install -y gcc-aarch64-linux-gnu
          - name: Check GCC
-  run: |
-    which aarch64-linux-gnu-gcc || echo "NOT FOUND"
-    aarch64-linux-gnu-gcc --version || true
+         run: |
+         which aarch64-linux-gnu-gcc || echo "NOT FOUND"
+         aarch64-linux-gnu-gcc --version || true
       - name: Build kernel
         run: |
           cd kernel
