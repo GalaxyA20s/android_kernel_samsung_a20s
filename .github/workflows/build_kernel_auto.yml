@@ -1,0 +1,84 @@
+name: Auto Build A20s Kernel + KernelSU
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      ARCH: arm64
+      CROSS_COMPILE: aarch64-linux-gnu-
+      ODIR: out
+      KERNEL_DIR: kernel
+      KERNELSU_DIR: KernelSU
+      RAMDISK_DIR: ramdisk
+      MODEL: SM-A205F
+      REGION: EUR
+      ANDROID_VER: 11
+
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v3
+        with:
+          submodules: recursive
+
+      - name: Install dependencies
+        run: |
+          sudo apt update
+          sudo apt install -y git curl build-essential bc bison flex libssl-dev \
+            libncurses5-dev python3 python3-pip ccache wget unzip zip \
+            gcc-aarch64-linux-gnu android-tools-fastboot android-tools-adb
+
+      - name: Download stock firmware boot.img
+        run: |
+          mkdir -p firmware
+          cd firmware
+          # Ganti URL sesuai firmware resmi A20s EUR Android 11
+          wget -O stock.zip "https://example.com/Samsung/A20s/EUR/stock_firmware.zip"
+          unzip stock.zip -d stock
+          cp stock/boot.img boot.img
+          cd ..
+
+      - name: Setup KernelSU
+        run: |
+          if [ ! -d "$KERNELSU_DIR" ]; then
+            git clone https://github.com/tiann/KernelSU.git $KERNELSU_DIR
+          fi
+
+      - name: Setup kernel config
+        run: |
+          cd $KERNEL_DIR
+          make O=$ODIR a20s_eur_open_defconfig
+          make O=$ODIR olddefconfig
+
+      - name: Patch kernel with KernelSU
+        run: |
+          if [ -f "$KERNELSU_DIR/scripts/patch_kernel.py" ]; then
+            python3 $KERNELSU_DIR/scripts/patch_kernel.py --kernel-dir ./ --arch $ARCH
+          else
+            echo "KernelSU patch script not found, skipping patch."
+          fi
+
+      - name: Build kernel with ccache
+        run: |
+          export USE_CCACHE=1
+          ccache -M 10G
+          cd $KERNEL_DIR
+          make -j$(nproc) O=$ODIR ARCH=$ARCH CROSS_COMPILE=$CROSS_COMPILE
+
+      - name: Repack boot.img with KernelSU (Magisk)
+        run: |
+          mkdir -p $RAMDISK_DIR
+          cp firmware/boot.img $RAMDISK_DIR/boot.img
+          cd $KERNELSU_DIR
+          ./scripts/repack_bootimg.sh --kernel-dir ../$KERNEL_DIR --boot-img ../$RAMDISK_DIR/boot.img --arch $ARCH
+          mv ../$RAMDISK_DIR/boot.img ../boot.img
+
+      - name: Upload boot.img and build logs
+        uses: actions/upload-artifact@v3
+        with:
+          name: boot-img-logs
+          path: |
+            boot.img
+            $KERNEL_DIR/$ODIR/*.log
