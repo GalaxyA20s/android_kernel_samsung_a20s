@@ -40,7 +40,7 @@ jobs:
         export CROSS_COMPILE=aarch64-linux-gnu-
 
         make mrproper
-        make x86_64_defconfig
+        make a20s_eur_open_defconfig
         make -j$(nproc) O=out
 
     - name: Upload kernel image
