@@ -37,7 +37,6 @@ jobs:
           cd kernel
           export ARCH=arm64
           export SUBARCH=arm64
-          export CC=clang
-          export LLVM=1
+          export CROSS_COMPILE=aarch64-linux-android-
           make a20s_eur_open_defconfig
           make -j$(nproc)
