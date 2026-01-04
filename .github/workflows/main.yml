@@ -41,7 +41,7 @@ jobs:
 
         make mrproper
         make a20s_eur_open_defconfig
-        make -j$(nproc)
+        make -j$(nproc) O=out
 
     - name: Upload kernel image
       uses: actions/upload-artifact@v4
