@@ -1,4 +1,4 @@
-name: Build KernelSU for Samsung A20s
+name: Build KernelSU for A20s (Android 11)
 
 on:
   workflow_dispatch:
@@ -18,18 +18,16 @@ jobs:
     - name: Install dependencies
       run: |
         sudo apt update
-        sudo apt install -y \
-          git bc bison flex libssl-dev \
-          make gcc-aarch64-linux-gnu \
-          libelf-dev device-tree-compiler
+        sudo apt install -y git bc bison flex libssl-dev \
+        make gcc-aarch64-linux-gnu libelf-dev device-tree-compiler
 
-    - name: Clone KernelSU (v0.6.9)
+    - name: Clone KernelSU v0.6.9
       run: |
         git clone https://github.com/tiann/KernelSU.git
         cd KernelSU
         git checkout v0.6.9
 
-    - name: Patch KernelSU into kernel
+    - name: Patch KernelSU
       run: |
         cd kernel
         ../KernelSU/kernel/setup.sh
@@ -42,10 +40,10 @@ jobs:
         export CROSS_COMPILE=aarch64-linux-gnu-
 
         make mrproper
-        make a20s_defconfig
+        make a20s_defconfig   # cek nama defconfig di repo kamu
         make -j$(nproc)
 
-    - name: Upload Image.gz-dtb
+    - name: Upload kernel image
       uses: actions/upload-artifact@v4
       with:
         name: kernel-image
