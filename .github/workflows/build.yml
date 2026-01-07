@@ -1,69 +1,149 @@
-name: Build AnyKernel
+name: Kernel CI (KernelSU + SuSFS + AnyKernel3)
+
 on:
-  push:
-  schedule:
-    - cron: '0 0 * * 0'
+  workflow_dispatch:
+    inputs:
+      KERNEL_GIT:
+        required: true
+      KERNEL_GIT_BRANCH:
+        required: true
+      KERNEL_ARCH:
+        type: choice
+        options: [arm64, arm]
+        required: true
+      DEFCONFIGS:
+        description: Space separated defconfigs
+        required: true
+      KERNEL_COMPILER:
+        type: choice
+        options:
+          - Clang/LLVM
+          - GCC/Binutils
+          - Clang/Binutils
+          - GCC/LLVM
+        required: true
+      INCLUDE_SUSFS:
+        type: boolean
+        default: false
+      SIGN_KERNELSU:
+        type: boolean
+        default: false
 
 jobs:
   build:
     runs-on: ubuntu-latest
+
+    strategy:
+      fail-fast: false
+      matrix:
+        defconfig: ${{ fromJSON(format('["{0}"]', replace(github.event.inputs.DEFCONFIGS, ' ', '","'))) }}
+
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_COMPRESS: true
+      CCACHE_MAXSIZE: 5G
+
     steps:
-      - name: Download
+      - uses: actions/checkout@v4
+
+      - name: Start timer
+        run: echo "START_TIME=$(date +%s)" >> $GITHUB_ENV
+
+      - name: Install dependencies
         run: |
-          echo "Free space:"
-          df -h
-          cd $GITHUB_WORKSPACE
-          echo "[+]Install packages:"
           sudo apt update
-          sudo apt install zip bc bison build-essential ccache curl flex g++-multilib gcc-multilib git gnupg gperf imagemagick lib32ncurses5-dev lib32readline-dev lib32z1-dev liblz4-tool libncurses5-dev libncurses5 libsdl1.2-dev libssl-dev libwxgtk3.0-gtk3-dev libxml2 libxml2-utils lzop pngcrush rsync schedtool squashfs-tools xsltproc zip zlib1g-dev make unzip python-is-python3
-          echo "[+]Clone dependencies:"
-          git clone https://github.com/KaguraiYoRoy/android_kernel_xiaomi_sdm845 -b lineage-20 sdm845
-          git clone https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86 --depth=1 -b android-13.0.0_r43 clang
-          git clone https://android.googlesource.com/platform/prebuilts/gcc/linux-x86/aarch64/aarch64-linux-android-4.9 -b android-10.0.0_r32 --depth=1
-          git clone https://android.googlesource.com/platform/prebuilts/gcc/linux-x86/arm/arm-linux-androideabi-4.9 -b android-10.0.0_r32 --depth=1
-          git clone https://github.com/KaguraiYoRoy/AnyKernel3-equuleus AnyKernel3 --depth=1
-      - name: Setup KernelSU
-        run: |
-          cd $GITHUB_WORKSPACE/sdm845
-          curl -LSs "https://raw.githubusercontent.com/tiann/KernelSU/main/kernel/setup.sh" | bash -s main
-      - name: Build Kernel
-        run: |
-          cd $GITHUB_WORKSPACE/sdm845
-          ARCH="arm64"
-          CLANG_DIR="$GITHUB_WORKSPACE/clang/clang-r450784d"
-          CC="$CLANG_DIR/bin/clang"
-          export PATH="$CLANG_DIR/bin:$PATH"
-          OUT_DIR="./out"
-          CLANG_TRIPLE="aarch64-linux-gnu-"
-          CROSS_COMPILE="$GITHUB_WORKSPACE/aarch64-linux-android-4.9/bin/aarch64-linux-androidkernel-"
-          CROSS_COMPILE_ARM32="$GITHUB_WORKSPACE/arm-linux-androideabi-4.9/bin/arm-linux-androidkernel-"
-          CC_ADDITION_FLAGS="AR=llvm-ar NM=llvm-nm OBJCOPY=llvm-objcopy OBJDUMP=llvm-objdump STRIP=llvm-strip LLVM_IAS=1 LLVM=1 LD=ld.lld"
-          THREAD=$(nproc --all)
-          ANYKERNEL_DIR="$GITHUB_WORKSPACE/AnyKernel3"
-          args="-j$THREAD O=$OUT_DIR ARCH=$ARCH CROSS_COMPILE=$CROSS_COMPILE CROSS_COMPILE_ARM32=$CROSS_COMPILE_ARM32 CC=$CC CLANG_TRIPLE=$CLANG_TRIPLE $CC_ADDITION_FLAGS"
-          echo "[+]Args: $args"
-          echo "[+}Generate .config"
-          make equuleus_user_defconfig $args
-          echo "[+]Begin Build"
-          make $args
-      - name: Compress
-        run: |
-          cd $GITHUB_WORKSPACE/sdm845/KernelSU
-          KSU_VERSION=`expr 10000 + \`git rev-list --count HEAD\` + 200`
-          TARGET_KERNEL="Mi8Pro-LineageKernel-KernelSU$KSU_VERSION"
-          echo "[+]KernelSU Version: $KSU_VERSION"
-          echo "[+]Target file: $TARGET_KERNEL"
-          cd $GITHUB_WORKSPACE/AnyKernel3
-          cp $GITHUB_WORKSPACE/sdm845/out/arch/arm64/boot/Image .
-          cp $GITHUB_WORKSPACE/sdm845/out/arch/arm64/boot/Image.gz .
-          cp $GITHUB_WORKSPACE/sdm845/out/arch/arm64/boot/Image.gz-dtb .
-          OUTPUT_FILE=${TARGET_KERNEL}-$(date +"%y.%m.%d").zip
-          echo "[+]Output: $OUTPUT_FILE"
-          zip -r $OUTPUT_FILE *
-          mv $OUTPUT_FILE $GITHUB_WORKSPACE
-      - name: Release
-        uses: softprops/action-gh-release@v1
+          sudo apt install -y \
+            bc bison build-essential flex git \
+            libssl-dev libelf-dev clang lld \
+            gcc-aarch64-linux-gnu gcc-arm-linux-gnueabihf \
+            ccache zip
+
+      - name: Restore ccache
+        uses: actions/cache@v4
         with:
-          tag_name: Android13
-          files: |
-            Mi8Pro*.zip
+          path: .ccache
+          key: ccache-${{ runner.os }}-${{ github.event.inputs.KERNEL_ARCH }}-${{ matrix.defconfig }}
+          restore-keys: |
+            ccache-${{ runner.os }}
+
+      - name: Clone kernel
+        run: |
+          git clone --depth=1 \
+            -b "${{ github.event.inputs.KERNEL_GIT_BRANCH }}" \
+            "${{ github.event.inputs.KERNEL_GIT }}" kernel-src
+
+      - name: Patch KernelSU
+        working-directory: kernel-src
+        run: |
+          git clone https://github.com/KernelSU-Next/KernelSU-Next.git KernelSU
+          ln -sf ../KernelSU/kernel drivers/kernelsu
+          echo 'obj-$(CONFIG_KSU) += kernelsu/' >> drivers/Makefile
+          sed -i '/endmenu/i\source "drivers/kernelsu/Kconfig"' drivers/Kconfig
+
+      - name: Patch SuSFS
+        if: ${{ github.event.inputs.INCLUDE_SUSFS }}
+        working-directory: kernel-src
+        run: |
+          git clone https://github.com/sidex15/susfs.git
+          ./susfs/apply.sh
+
+      - name: Configure compiler
+        run: |
+          case "${{ github.event.inputs.KERNEL_COMPILER }}" in
+            "Clang/LLVM") echo "CC=clang" >> $GITHUB_ENV; echo "LD=ld.lld" >> $GITHUB_ENV ;;
+            "GCC/Binutils") echo "CC=gcc" >> $GITHUB_ENV; echo "LD=ld.bfd" >> $GITHUB_ENV ;;
+            "Clang/Binutils") echo "CC=clang" >> $GITHUB_ENV; echo "LD=ld.bfd" >> $GITHUB_ENV ;;
+            "GCC/LLVM") echo "CC=gcc" >> $GITHUB_ENV; echo "LD=ld.lld" >> $GITHUB_ENV ;;
+          esac
+
+      - name: Build kernel
+        working-directory: kernel-src
+        run: |
+          set -e
+          export CC="ccache $CC"
+
+          if [ "${{ github.event.inputs.KERNEL_ARCH }}" = "arm64" ]; then
+            export CROSS_COMPILE=aarch64-linux-gnu-
+            export CROSS_COMPILE_ARM32=arm-linux-gnueabihf-
+          else
+            export CROSS_COMPILE=arm-linux-gnueabihf-
+          fi
+
+          make ARCH=${{ github.event.inputs.KERNEL_ARCH }} \
+            O=out \
+            ${{ matrix.defconfig }}
+
+          make ARCH=${{ github.event.inputs.KERNEL_ARCH }} \
+            O=out \
+            CC="$CC" \
+            LD="$LD" \
+            -j$(nproc)
+
+      - name: KernelSU signing
+        if: ${{ github.event.inputs.SIGN_KERNELSU }}
+        working-directory: kernel-src
+        run: |
+          scripts/sign-file sha256 \
+            KernelSU/kernel/signing_key.pem \
+            KernelSU/kernel/signing_key.x509 \
+            out/arch/**/boot/Image
+
+      - name: AnyKernel3 packaging
+        run: |
+          git clone https://github.com/osm0sis/AnyKernel3.git anykernel
+          cp kernel-src/out/arch/**/boot/Image* anykernel/
+          sed -i "s/kernel.string=.*/kernel.string=CI Kernel/" anykernel/anykernel.sh
+          zip -r kernel-${{ matrix.defconfig }}.zip anykernel
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: kernel-${{ matrix.defconfig }}
+          path: |
+            kernel-${{ matrix.defconfig }}.zip
+            kernel-src/out/.config
+
+      - name: Build time summary
+        run: |
+          END_TIME=$(date +%s)
+          echo "Build finished in $((END_TIME - START_TIME)) seconds" >> $GITHUB_STEP_SUMMARY
