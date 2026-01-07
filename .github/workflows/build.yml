@@ -1,0 +1,69 @@
+name: Build AnyKernel
+on:
+  push:
+  schedule:
+    - cron: '0 0 * * 0'
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download
+        run: |
+          echo "Free space:"
+          df -h
+          cd $GITHUB_WORKSPACE
+          echo "[+]Install packages:"
+          sudo apt update
+          sudo apt install zip bc bison build-essential ccache curl flex g++-multilib gcc-multilib git gnupg gperf imagemagick lib32ncurses5-dev lib32readline-dev lib32z1-dev liblz4-tool libncurses5-dev libncurses5 libsdl1.2-dev libssl-dev libwxgtk3.0-gtk3-dev libxml2 libxml2-utils lzop pngcrush rsync schedtool squashfs-tools xsltproc zip zlib1g-dev make unzip python-is-python3
+          echo "[+]Clone dependencies:"
+          git clone https://github.com/KaguraiYoRoy/android_kernel_xiaomi_sdm845 -b lineage-20 sdm845
+          git clone https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86 --depth=1 -b android-13.0.0_r43 clang
+          git clone https://android.googlesource.com/platform/prebuilts/gcc/linux-x86/aarch64/aarch64-linux-android-4.9 -b android-10.0.0_r32 --depth=1
+          git clone https://android.googlesource.com/platform/prebuilts/gcc/linux-x86/arm/arm-linux-androideabi-4.9 -b android-10.0.0_r32 --depth=1
+          git clone https://github.com/KaguraiYoRoy/AnyKernel3-equuleus AnyKernel3 --depth=1
+      - name: Setup KernelSU
+        run: |
+          cd $GITHUB_WORKSPACE/sdm845
+          curl -LSs "https://raw.githubusercontent.com/tiann/KernelSU/main/kernel/setup.sh" | bash -s main
+      - name: Build Kernel
+        run: |
+          cd $GITHUB_WORKSPACE/sdm845
+          ARCH="arm64"
+          CLANG_DIR="$GITHUB_WORKSPACE/clang/clang-r450784d"
+          CC="$CLANG_DIR/bin/clang"
+          export PATH="$CLANG_DIR/bin:$PATH"
+          OUT_DIR="./out"
+          CLANG_TRIPLE="aarch64-linux-gnu-"
+          CROSS_COMPILE="$GITHUB_WORKSPACE/aarch64-linux-android-4.9/bin/aarch64-linux-androidkernel-"
+          CROSS_COMPILE_ARM32="$GITHUB_WORKSPACE/arm-linux-androideabi-4.9/bin/arm-linux-androidkernel-"
+          CC_ADDITION_FLAGS="AR=llvm-ar NM=llvm-nm OBJCOPY=llvm-objcopy OBJDUMP=llvm-objdump STRIP=llvm-strip LLVM_IAS=1 LLVM=1 LD=ld.lld"
+          THREAD=$(nproc --all)
+          ANYKERNEL_DIR="$GITHUB_WORKSPACE/AnyKernel3"
+          args="-j$THREAD O=$OUT_DIR ARCH=$ARCH CROSS_COMPILE=$CROSS_COMPILE CROSS_COMPILE_ARM32=$CROSS_COMPILE_ARM32 CC=$CC CLANG_TRIPLE=$CLANG_TRIPLE $CC_ADDITION_FLAGS"
+          echo "[+]Args: $args"
+          echo "[+}Generate .config"
+          make equuleus_user_defconfig $args
+          echo "[+]Begin Build"
+          make $args
+      - name: Compress
+        run: |
+          cd $GITHUB_WORKSPACE/sdm845/KernelSU
+          KSU_VERSION=`expr 10000 + \`git rev-list --count HEAD\` + 200`
+          TARGET_KERNEL="Mi8Pro-LineageKernel-KernelSU$KSU_VERSION"
+          echo "[+]KernelSU Version: $KSU_VERSION"
+          echo "[+]Target file: $TARGET_KERNEL"
+          cd $GITHUB_WORKSPACE/AnyKernel3
+          cp $GITHUB_WORKSPACE/sdm845/out/arch/arm64/boot/Image .
+          cp $GITHUB_WORKSPACE/sdm845/out/arch/arm64/boot/Image.gz .
+          cp $GITHUB_WORKSPACE/sdm845/out/arch/arm64/boot/Image.gz-dtb .
+          OUTPUT_FILE=${TARGET_KERNEL}-$(date +"%y.%m.%d").zip
+          echo "[+]Output: $OUTPUT_FILE"
+          zip -r $OUTPUT_FILE *
+          mv $OUTPUT_FILE $GITHUB_WORKSPACE
+      - name: Release
+        uses: softprops/action-gh-release@v1
+        with:
+          tag_name: Android13
+          files: |
+            Mi8Pro*.zip
