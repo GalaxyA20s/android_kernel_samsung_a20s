@@ -1,0 +1,50 @@
+name: Build KernelSU for A20s (Android 11)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+
+    steps:
+    - name: Checkout kernel source
+      uses: actions/checkout@v4
+      with:
+        repository: riski0/android_kernel_samsung_2a20s
+        ref: main
+        path: kernel
+
+    - name: Install dependencies
+      run: |
+        sudo apt update
+        sudo apt install -y git bc bison flex libssl-dev \
+        make gcc-aarch64-linux-gnu libelf-dev device-tree-compiler
+
+    - name: Clone KernelSU v0.6.9
+      run: |
+        git clone https://github.com/tiann/KernelSU.git
+        cd KernelSU
+        git checkout v0.6.9
+
+    - name: Patch KernelSU
+      run: |
+        cd kernel
+        ../KernelSU/kernel/setup.sh
+
+    - name: Build kernel
+      run: |
+        cd kernel
+        export ARCH=arm64
+        export SUBARCH=arm64
+        export CROSS_COMPILE=aarch64-linux-gnu-
+
+        make mrproper
+        make a20s_eur_open_defconfig
+        make -j$(nproc) O=out
+
+    - name: Upload kernel image
+      uses: actions/upload-artifact@v4
+      with:
+        name: kernel-image
+        path: kernel/arch/arm64/boot/Image.gz-dtb

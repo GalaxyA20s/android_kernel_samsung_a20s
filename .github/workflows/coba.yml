@@ -1,0 +1,48 @@
+name: Build Samsung A20s Kernel + KernelSU
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout kernel repo
+        uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          sudo apt update
+          sudo apt install -y \
+            build-essential bc bison flex libssl-dev libncurses5-dev \
+            gcc-aarch64-linux-gnu git python3
+
+      - name: Clone KernelSU (stable)
+        run: |
+          git clone https://github.com/tiann/KernelSU.git
+
+      - name: Build kernel
+        run: |
+          export ARCH=arm64
+          export CROSS_COMPILE=aarch64-linux-gnu-
+
+          cd kernel
+
+          # IMPORTANT: defconfig only
+          make O=out a20s_eur_open_defconfig
+          make O=out olddefconfig
+
+          # Patch KernelSU
+          python3 ../KernelSU/scripts/patch_kernel.py \
+            --kernel-dir . \
+            --arch arm64
+
+          # Build
+          make -j$(nproc) O=out
+
+      - name: Upload Image.gz-dtb
+        uses: actions/upload-artifact@v4
+        with:
+          name: A20s-KernelSU
+          path: kernel/out/arch/arm64/boot/Image.gz-dtb

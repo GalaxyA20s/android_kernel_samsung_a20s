@@ -1,0 +1,84 @@
+name: Safe Build Kernel + KernelSU
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      ARCH: arm64
+      CROSS_COMPILE: aarch64-linux-gnu-
+      ODIR: out
+      KERNEL_DIR: kernel
+      KERNELSU_DIR: KernelSU
+      RAMDISK_DIR: ramdisk
+
+    steps:
+      - name: Checkout repo
+        uses: actions/upload-artifact@v4
+        with:
+          submodules: recursive
+
+      - name: Install dependencies
+        run: |
+          sudo apt update
+          sudo apt install -y git curl build-essential bc bison flex libssl-dev \
+            libncurses5-dev python3 python3-pip ccache wget unzip zip \
+            gcc-aarch64-linux-gnu android-tools-fastboot android-tools-adb
+
+      - name: Setup KernelSU
+        run: |
+          if [ ! -d "$KERNELSU_DIR" ]; then
+            git clone https://github.com/tiann/KernelSU.git $KERNELSU_DIR
+          fi
+
+      - name: Setup kernel config
+        run: |
+          cd $KERNEL_DIR
+          make O=$ODIR a20s_eur_open_defconfig
+          make O=$ODIR olddefconfig
+
+      - name: Patch kernel with KernelSU (if scripts exist)
+        run: |
+          if [ -f "$KERNELSU_DIR/scripts/patch_kernel.py" ]; then
+            python3 $KERNELSU_DIR/scripts/patch_kernel.py --kernel-dir ./ --arch $ARCH
+          else
+            echo "KernelSU patch script not found, skipping patch."
+          fi
+
+      - name: Build kernel with ccache
+        run: |
+          export USE_CCACHE=1
+          ccache -M 10G
+          cd $KERNEL_DIR
+          make -j$(nproc) O=$ODIR ARCH=$ARCH CROSS_COMPILE=$CROSS_COMPILE
+
+      - name: Prepare ramdisk from stock firmware
+        run: |
+          mkdir -p $RAMDISK_DIR
+          # Pastikan stock boot.img sudah di repo atau ambil dari firmware
+          # cp ../firmware/boot.img $RAMDISK_DIR/boot.img
+          echo "Ramdisk folder siap. Pastikan stock boot.img ada jika ingin repack."
+
+      - name: Repack boot.img with KernelSU (Magisk)
+        run: |
+          cd $KERNEL_DIR
+          mkdir -p magisk
+          git clone https://github.com/topjohnwu/magisk.git magisk
+          cd magisk
+          make
+          cd ..
+          ./magisk/magiskboot repack $RAMDISK_DIR
+          mv $RAMDISK_DIR/boot.img ../boot.img
+
+      - name: Upload boot.img and logs
+        uses: actions/upload-artifact@v3
+        with:
+          name: boot-img-logs
+          path: |
+            boot.img
+            $KERNEL_DIR/$ODIR/*.log
